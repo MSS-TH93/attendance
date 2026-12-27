@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ลงเวลาทำงาน</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  body{margin:0;padding:24px;font:18px/1.6 system-ui,sans-serif;background:#eef1f3;color:#17252f;text-align:center}
+  h1{font-size:22px;margin:0}
+  #clock{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums;margin:12px 0}
+  button,input{box-sizing:border-box;width:100%;padding:18px;margin:8px 0;font:700 22px system-ui,sans-serif;border-radius:10px;border:2px solid #1d4e6b}
+  button{background:#1d4e6b;color:#fff}
+  button.out{background:#fff;color:#1d4e6b}
+  button:disabled{opacity:.4}
+  #msg{color:#a33;min-height:1.6em}
+  [hidden]{display:none}
+</style>
+</head>
+<body>
+<h1 id="name">ลงเวลาทำงาน</h1>
+<div id="clock"></div>
+<div id="info">กำลังโหลด…</div>
+<div id="reg" hidden>
+  <input id="code" placeholder="รหัสพนักงาน เช่น E01">
+  <button id="regBtn">ลงทะเบียน</button>
+</div>
+<div id="work" hidden>
+  <button id="in">เข้างาน</button>
+  <button id="out" class="out">ออกงาน</button>
+</div>
+<p id="msg"></p>
+
+<script>
+// ===== แก้ 2 บรรทัดนี้เท่านั้น =====
+const LIFF_ID = '2013456519-F7W6rUE7';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwEvokiVwHphiSOKYq6wgUcIT3m1Hykyqv53ze-OUpPOexXlFR5T_eFjaY1C716vbrU5w/exec';
+// ==================================
+
+const $ = id => document.getElementById(id);
+setInterval(() => $('clock').textContent = new Date().toLocaleTimeString('th-TH', {timeZone:'Asia/Bangkok', hour:'2-digit', minute:'2-digit'}), 1000);
+
+async function api(action, data) {
+  const res = await fetch(API_URL, {method:'POST', body: JSON.stringify({action, idToken: liff.getIDToken(), ...data})});
+  const out = await res.json();
+  if (out.error) throw new Error(out.error);
+  return out;
+}
+
+function show(s) {
+  $('reg').hidden = s.state !== 'new';
+  $('work').hidden = s.state !== 'ok';
+  if (s.name) $('name').textContent = s.name;
+  if (s.state === 'new') $('info').textContent = 'ใช้งานครั้งแรก กรอกรหัสพนักงาน';
+  if (s.state === 'pending') $('info').textContent = 'รอผู้บริหารยืนยันบัญชี';
+  if (s.state === 'exec') $('info').textContent = 'ผู้บริหารไม่ต้องลงเวลา';
+  if (s.state === 'ok') {
+    $('info').textContent = (s.holiday ? 'วันหยุด: ' + s.holiday + ' | ' : '') + 'เข้า ' + (s.timeIn || '-') + '  ออก ' + (s.timeOut || '-');
+    $('in').disabled = !!s.timeIn;
+    $('out').disabled = !!s.timeOut;
+  }
+}
+
+async function run(task) {
+  $('msg').textContent = '';
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    $('regBtn').disabled = false;
+    const s = await task();
+    $('in').disabled = $('out').disabled = false;
+    show(s);
+  } catch (e) {
+    $('msg').textContent = e.message;
+    $('in').disabled = $('out').disabled = $('regBtn').disabled = false;
+  }
+}
+
+const position = () => new Promise((ok, fail) => navigator.geolocation.getCurrentPosition(
+  p => ok({lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy}),
+  () => fail(new Error('เปิดตำแหน่งไม่ได้ กรุณาอนุญาตให้ LINE ใช้ตำแหน่ง')),
+  {enableHighAccuracy: true, timeout: 15000, maximumAge: 0}));
+
+['in','out'].forEach(a => $(a).onclick = () => run(async () => api(a, await position())));
+$('regBtn').onclick = () => run(() => api('register', {code: $('code').value}));
+
+run(async () => {
+  await liff.init({liffId: LIFF_ID});
+  if (!liff.isLoggedIn()) { liff.login(); return {}; }
+  return api('status');
+});
+</script>
+</body>
+</html>
