@@ -1,5 +1,5 @@
 // หน้าลาและปฏิทิน
-document.head.insertAdjacentHTML('beforeend', '<style>#more select,#more textarea,#more input{box-sizing:border-box;width:100%;padding:12px;margin:4px 0;font:18px system-ui}#more label{display:block;text-align:left}#more .card{background:#fff;border-radius:10px;padding:12px;margin:8px 0;text-align:left;white-space:pre-line}</style>');
+document.head.insertAdjacentHTML('beforeend', '<style>#more select,#more textarea,#more input{box-sizing:border-box;width:100%;padding:12px;margin:4px 0;font:18px system-ui}#more label{display:block;text-align:left}#more input[type=date],#more input[type=month]{-webkit-appearance:none;appearance:none;display:block;min-width:0;min-height:52px}#more .card{background:#fff;border-radius:10px;padding:12px;margin:8px 0;text-align:left;white-space:pre-line}</style>');
 const more = document.body.appendChild(document.createElement('div'));
 more.id = 'more';
 more.hidden = true;
@@ -35,7 +35,7 @@ async function leavePage() {
   const d = await api('leaveInfo');
   box.textContent = '';
   if (!d.boss) {
-    el('div', Object.entries(d.left).map(([t, h]) => t + ' เหลือ ' + h / 8 + ' วัน').join('\n'), box, {className: 'card'});
+    d.left.forEach(({year, q}) => el('div', 'สิทธิ์คงเหลือปี ' + year + '\n' + Object.entries(q).map(([t, h]) => t + ' ' + h / 8 + ' วัน').join('\n'), box, {className: 'card'}));
     const type = field('ประเภท', 'select', box, ['ลาป่วย', 'ลากิจ', 'ลาพักร้อน'].map(x => [x, x]));
     const from = field('วันเริ่ม', 'input', box, null, {type: 'date'});
     const to = field('วันสิ้นสุด', 'input', box, null, {type: 'date'});
@@ -83,6 +83,34 @@ async function calendarPage(month) {
 btn('ใบลา', nav, leavePage);
 btn('ปฏิทินวันหยุดและวันลา', nav, () => calendarPage());
 
+async function editPage() {
+  const {people} = await api('editList');
+  box.textContent = '';
+  const who = field('พนักงาน', 'select', box, people);
+  const date = field('วันที่', 'input', box, null, {type: 'date'});
+  const area = el('div', '', box);
+  who.onchange = date.onchange = () => { area.textContent = ''; };
+  btn('ดูข้อมูล', box, async () => {
+    const key = {code: who.value, date: date.value};
+    const d = await api('editDay', key);
+    area.textContent = '';
+    const tin = field('เวลาเข้า', 'input', area, null, {type: 'time', value: d.timeIn.padStart(d.timeIn ? 5 : 0, '0')});
+    const tout = field('เวลาออก', 'input', area, null, {type: 'time', value: d.timeOut.padStart(d.timeOut ? 5 : 0, '0')});
+    btn('บันทึกการแก้ไข', area, async () => {
+      await api('editSave', {...key, timeIn: tin.value, timeOut: tout.value});
+      alert('บันทึกแล้ว');
+    });
+    d.leaves.forEach(l => btn('ยกเลิกใบลา: ' + l.text, area, async () => {
+      if (!confirm('ยืนยันยกเลิกใบลา?')) return;
+      await api('leaveCancel', {id: l.id});
+      area.textContent = '';
+      alert('ยกเลิกแล้ว กรุณาแจ้งพนักงาน');
+    }));
+  });
+}
+const editBtn = btn('แก้ไขข้อมูล (ผู้บริหาร)', nav, editPage);
+editBtn.hidden = true;
+
 const oldShow = show, oldRun = run;
-show = s => { oldShow(s); if (s.state === 'ok' || s.state === 'exec') more.hidden = false; };
+show = s => { oldShow(s); if (s.state === 'ok' || s.state === 'exec') more.hidden = false; editBtn.hidden = s.state !== 'exec'; };
 run = async task => { await oldRun(task); nav.querySelectorAll('button').forEach(b => b.disabled = false); };
